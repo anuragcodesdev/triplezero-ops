@@ -35,3 +35,14 @@ Work in progress, Stage 1 build log starts here.
 - `response_units.callsign` has no UNIQUE constraint yet, so the seed script can generate duplicate callsigns (e.g. two separate rows both named "CFA Truck 7"). Should add a UNIQUE constraint once the schema is revisited.
 - `response_units.status` is a plain VARCHAR rather than an ENUM, unlike `incidents.status`. Inconsistent on purpose-vs-accident - should be unified to an ENUM later.
 - Tests run against the real `triplezero` database and assume incident 1 exists and 999 does not. There is no test for a valid `POST /incidents` yet, because it would insert real rows. Should move to a separate test database.
+
+
+## Latitude and Longitude
+- Moving 1 degree along latitude (North or South) covers approximately 111 km.
+- Moving 1 degree along longitude (East or West) covers approximately 87.7 km around Melbourne (latitude -37.8). Longitude distance varies depending on latitude because longitude lines converge towards the poles.
+
+### Converting kilometres into degrees
+- We're generating incidents approximately 1.5 km around the centre of a selected town. Since our database stores coordinates in degrees rather than kilometres, we need to convert the distance into degrees.
+- **Latitude:** `1.5 / 111 = 0.01351°`. Changing latitude by approximately 0.01351° moves us 1.5 km North or South.
+- **Longitude:** `1.5 / 87.7 = 0.01710°`. Changing longitude by approximately 0.01710° moves us 1.5 km East or West around Melbourne.
+- Longitude distance varies by latitude, so we use `111 * cos(latitude in radians)` to calculate the distance represented by one degree of longitude at a given location.
