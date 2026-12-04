@@ -46,3 +46,18 @@ Work in progress, Stage 1 build log starts here.
 - **Latitude:** `1.5 / 111 = 0.01351°`. Changing latitude by approximately 0.01351° moves us 1.5 km North or South.
 - **Longitude:** `1.5 / 87.7 = 0.01710°`. Changing longitude by approximately 0.01710° moves us 1.5 km East or West around Melbourne.
 - Longitude distance varies by latitude, so we use `111 * cos(latitude in radians)` to calculate the distance represented by one degree of longitude at a given location.
+
+## Loading 100k Incidents
+- `app/load_data.py` generates 100,000 synthetic incidents and inserts them in 20 batches of 5,000 using `execute_values`.
+- A 200-row dry run (2 batches of 100) passed every rule check: closed incidents always have a `closed_at`, active ones never do, and nothing is reported or closed after `REFERENCE_NOW`.
+
+### My prediction before the full load
+I split the cost into three parts: a **fixed** cost paid once (starting Python, imports, connecting to Postgres), a **per-batch** cost (one insert round trip and one commit), and a **per-row** cost (`make_row()` plus Postgres storing the row).
+
+- I estimated about 35 µs per row and 0.5 s of fixed cost.
+- **200 rows:** 35 µs × 200 = 0.007 s of row work. Almost all of the run was the fixed cost, which is why it felt instant.
+- **100k rows:** 500 times as many rows, so 35 µs × 100,000 = 3.5 s, plus about 0.5 s fixed.
+- **Predicted load time for 100k rows: ~4 seconds.**
+- **Actual:** ___ seconds
+
+What I learnt: in a small run the fixed cost hides the per-row cost. Once the row count grows, the per-row cost takes over. I first wrote the per-row cost in ms instead of µs, and that would have made the 200-row run take 7 seconds. Checking my guess against what I actually saw is what caught the mistake.

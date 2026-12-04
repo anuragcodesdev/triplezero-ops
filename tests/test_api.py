@@ -15,7 +15,7 @@ def test_invalid_parameter_incident():
     assert response.status_code == 422
 
 def test_invalid_range_incident():
-    response = client.get("/incidents/999")
+    response = client.get("/incidents/999999999")
     assert response.status_code == 404
 
 def test_invalid_severity_incident_insert():

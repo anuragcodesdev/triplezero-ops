@@ -221,7 +221,27 @@ TOWNS = {
         "spread_km": 2.0,
     },
 }
-RECENT_ACTIVE_SHARE = 0.0  # share of rows that are recent AND still active
+# --- Time and status settings ---
+# A fixed "now" so the data comes out the same whenever the loader runs.
+# random.seed(42) fixes the random choices. REFERENCE_NOW fixes the clock they are measured from.
+REFERENCE_NOW = datetime(2026, 8, 28, 12, 0)
+RECENT_HOURS = 6     # "recent" means reported within this many hours of NOW
+LOOKBACK_DAYS = 30   # the oldest incident is this many days before NOW
+
+# Buckets: (recent or old, active or closed) and the share of rows in each.
+RECENT_ACTIVE_SHARE = 0.05  # share of rows that are recent AND still active
+BUCKETS = {
+    ("recent", "active"): RECENT_ACTIVE_SHARE,
+    ("recent", "closed"): 0.03,
+    ("old", "closed"): 0.90,
+    ("old", "active"): 0.02,
+}
+
+# Active incidents are not closed yet. A flat split for now (a simplification).
+ACTIVE_STATUSES = {"reported": 0.1, "dispatched": 0.1, "contained": 0.8}
+
+# How long a closed incident stays open, in hours: (min, max) by severity.
+DURATION_HOURS = {1: (0.25, 2), 2: (0.25, 10), 3: (0.25, 15), 4: (0.25, 48)}
 
 
 def pick_town():
@@ -261,18 +281,50 @@ def make_coords(town):
     return (moved_latitude, moved_longitude)
 
 
-    
-
-
-
 def pick_incident_type(town):
     """TODO: random, or does it depend on the town? Your W1-2 decision."""
     return random.choice(INCIDENT_TYPES)
 
 
-def make_times_and_status():
-    """TODO: return (status, reported_at, closed_at), consistent with each other."""
-    return "Open", datetime.now(), None
+def make_times_and_status(severity):
+    """Return (status, reported_at, closed_at), consistent with each other.
+
+    Rules: reported_at <= closed_at <= REFERENCE_NOW, and closed_at is None
+    exactly when the status is not "closed".
+    """
+    # 1. Pick the bucket: recent or old, active or closed.
+    age, state = random.choices(
+        population=list(BUCKETS.keys()),
+        weights=list(BUCKETS.values()),
+        k=1,
+    )[0]
+
+    # 2. Pick reported_at, measured back from NOW.
+    if age == "recent" and state == "closed":
+        # At least 1 hour back, so a 15-minute minimum duration always fits.
+        hours_ago = random.uniform(1, RECENT_HOURS)
+    elif age == "recent":
+        hours_ago = random.uniform(0, RECENT_HOURS)
+    else:
+        hours_ago = random.uniform(RECENT_HOURS, LOOKBACK_DAYS * 24)
+    reported_at = REFERENCE_NOW - timedelta(hours=hours_ago)
+
+    # 3. Active: pick a status that is not closed. closed_at stays empty.
+    if state == "active":
+        status = random.choices(
+            population=list(ACTIVE_STATUSES.keys()),
+            weights=list(ACTIVE_STATUSES.values()),
+            k=1,
+        )[0]
+        return status, reported_at, None
+
+    # 4. Closed: pick a duration within the allowed range.
+    # The upper bound is the smaller of the severity's maximum and the hours until NOW,
+    # so closed_at is never in the future. hours_ago is the room until NOW.
+    min_hours, max_hours = DURATION_HOURS[severity]
+    duration = random.uniform(min_hours, min(max_hours, hours_ago))
+    closed_at = reported_at + timedelta(hours=duration)
+    return "closed", reported_at, closed_at
 
 
 def make_row():
@@ -280,7 +332,7 @@ def make_row():
     lat, lon = make_coords(town)
     incident_type = pick_incident_type(town)
     description, severity = random.choice(INCIDENTS[incident_type])
-    status, reported_at, closed_at = make_times_and_status()
+    status, reported_at, closed_at = make_times_and_status(severity)
     return (incident_type, lat, lon, description, severity, status, reported_at, closed_at)
 
 
