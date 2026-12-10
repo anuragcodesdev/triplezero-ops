@@ -2,7 +2,57 @@
 
 A multi-hazard incident-reporting and AI-assisted response-coordination platform, modelled on how Australian emergency services triage bushfires, floods, and other incidents.
 
-Work in progress, Stage 1 build log starts here.
+**Status:** work in progress. I'm building this in stages and keeping a build log below, including the decisions I made and the mistakes I caught along the way. All data is simulated.
+
+## What it does so far
+- PostgreSQL schema for incidents, response units and dispatches, with integrity enforced in the database (ENUM status, CHECK on severity, foreign keys).
+- FastAPI service to list, fetch and create incidents, with separate Pydantic models for input, storage and output.
+- Seed script and a bulk loader that generates 100,000 realistic incidents spread around Victorian towns, with consistent timestamps and statuses.
+- pytest tests covering success, 404 and 422 cases.
+
+## Tech stack
+Python, FastAPI, Pydantic, PostgreSQL, psycopg2, Faker, pytest
+
+## Project structure
+```
+app/
+  main.py        FastAPI routes
+  models.py      Pydantic models (input, storage, output)
+  db.py          Connection and parameterised queries
+  seed.py        Small seed of incidents and response units
+  load_data.py   Bulk loader for 100k synthetic incidents
+db/
+  schema.sql     Tables, ENUM type and constraints
+tests/
+  test_api.py    API tests
+```
+
+## Running locally
+1. Create a Postgres database and run `db/schema.sql` against it.
+2. Create a `.env` file in the project root:
+   ```
+   DB_NAME=triplezero
+   DB_USER=triplezero_app
+   DB_PASSWORD=your_password
+   DB_HOST=localhost
+   DB_PORT=5432
+   ```
+3. Install dependencies and start the API:
+   ```bash
+   pip install -r requirements.txt
+   uvicorn app.main:app --reload
+   ```
+4. Open `http://localhost:8000/docs` for the Swagger docs.
+
+To load the 100k synthetic incidents, run `python -m app.load_data`. Tests run with `pytest`.
+
+## API
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/` | Health check |
+| GET | `/incidents` | List all incidents |
+| GET | `/incidents/{incident_id}` | Get one incident, 404 if it doesn't exist |
+| POST | `/incidents` | Create an incident, 422 on invalid input |
 
 ## Build Log
 
@@ -33,7 +83,7 @@ Work in progress, Stage 1 build log starts here.
 
 ## Known Limitations / TODO
 - `response_units.callsign` has no UNIQUE constraint yet, so the seed script can generate duplicate callsigns (e.g. two separate rows both named "CFA Truck 7"). Should add a UNIQUE constraint once the schema is revisited.
-- `response_units.status` is a plain VARCHAR rather than an ENUM, unlike `incidents.status`. Inconsistent on purpose-vs-accident - should be unified to an ENUM later.
+- `response_units.status` is a plain VARCHAR rather than an ENUM, unlike `incidents.status`. This is inconsistent and should be unified to an ENUM later.
 - Tests run against the real `triplezero` database and assume incident 1 exists and 999 does not. There is no test for a valid `POST /incidents` yet, because it would insert real rows. Should move to a separate test database.
 
 
@@ -58,6 +108,6 @@ I split the cost into three parts: a **fixed** cost paid once (starting Python, 
 - **200 rows:** 35 µs × 200 = 0.007 s of row work. Almost all of the run was the fixed cost, which is why it felt instant.
 - **100k rows:** 500 times as many rows, so 35 µs × 100,000 = 3.5 s, plus about 0.5 s fixed.
 - **Predicted load time for 100k rows: ~4 seconds.**
-- **Actual:** ___ seconds
+- **Actual:** pending the full run, I'll update this once it's measured.
 
 What I learnt: in a small run the fixed cost hides the per-row cost. Once the row count grows, the per-row cost takes over. I first wrote the per-row cost in ms instead of µs, and that would have made the 200-row run take 7 seconds. Checking my guess against what I actually saw is what caught the mistake.
